@@ -1,16 +1,21 @@
 #!/bin/bash
-# Build a USB stick image that restores a clean Napi Linux on the onboard SD NAND.
-#   Armbian compact + napi-recovery-nand service + the Napi Linux zip in /napirecovery/image.
+# Build a USB stick image that restores a clean Napi Linux on the onboard SD NAND (default)
+# or, with TARGET=sd, on the SD card.
+#   Armbian compact + napi-recovery-usb service + the Napi Linux zip in /napirecovery/image.
 # Use: loopback plug in the onboard port + this stick, power on. U-Boot (on the NAND) boots
-# USB first, the stick writes the NAND and stops (LED steady). Then power off, pull both, power on.
+# USB first, the stick writes the target and stops (LED steady). Then power off, pull the plug
+# and the stick, power on.
 #
-# Usage: ./build-usb-image.sh <armbian-compact.img> <out/<name> dir with zip+manifest+layout> [output.img]
+# Usage: [TARGET=nand|sd] [SSH_KEY=key.pub] ./build-usb-image.sh <armbian-compact.img> \
+#            <out/<name> dir with zip+manifest+layout> [output.img]
 # Needs: sudo, rsync, e2fsprogs, sfdisk, uuidgen.
 set -euo pipefail
 
+TARGET=${TARGET:-nand}
+case $TARGET in nand|sd) ;; *) echo "TARGET must be nand or sd"; exit 1 ;; esac
 ARMBIAN=$(realpath "$1")
 PAYLOAD=$(realpath "$2")
-OUT=$(realpath -m "${3:-out/napi-recovery-usb-$(basename "$PAYLOAD").img}")
+OUT=$(realpath -m "${3:-out/napi-recovery-usb-$TARGET-$(basename "$PAYLOAD").img}")
 HERE=$(cd "$(dirname "$0")" && pwd)
 DEBS=$HERE/debs
 START=32768   # as in Armbian: nothing on the stick needs the space at 16 MiB
@@ -59,10 +64,10 @@ sudo rsync -aHAX --numeric-ids --exclude='/lost+found' "$SRC"/ "$DST"/
 sudo sed -i "s/$OLDUUID/$UUID/g" "$DST"/boot/armbianEnv.txt "$DST"/etc/fstab
 grep -q "$UUID" "$DST"/boot/armbianEnv.txt || { echo "rootdev not updated"; exit 1; }
 for d in "$DEBS"/unzip_*.deb; do sudo dpkg-deb -x "$d" "$DST"; done
-sudo install -m 755 "$HERE"/src/napi-recovery-nand.sh "$DST"/usr/local/sbin/napi-recovery-nand
-sudo install -m 644 "$HERE"/src/napi-recovery-nand.service "$DST"/etc/systemd/system/napi-recovery-nand.service
-sudo ln -sf /etc/systemd/system/napi-recovery-nand.service \
-	"$DST"/etc/systemd/system/multi-user.target.wants/napi-recovery-nand.service
+sudo install -m 755 "$HERE"/src/napi-recovery-usb.sh "$DST"/usr/local/sbin/napi-recovery-usb
+sudo install -m 644 "$HERE"/src/napi-recovery-usb.service "$DST"/etc/systemd/system/napi-recovery-usb.service
+sudo ln -sf /etc/systemd/system/napi-recovery-usb.service \
+	"$DST"/etc/systemd/system/multi-user.target.wants/napi-recovery-usb.service
 sudo rm -f "$DST"/etc/systemd/system/multi-user.target.wants/mosquitto.service \
 	"$DST"/etc/systemd/network/10-end0-mac.link "$DST"/root/.not_logged_in_yet
 echo napi-recovery-usb | sudo tee "$DST"/etc/hostname >/dev/null
@@ -77,6 +82,7 @@ if [ -n "${SSH_KEY:-}" ]; then
 fi
 sudo install -d "$DST"/napirecovery/image "$DST"/napirecovery/log "$DST"/napirecovery/state
 sudo cp "$PAYLOAD"/* "$DST"/napirecovery/image/
+echo "$TARGET" | sudo tee "$DST"/napirecovery/target >/dev/null
 ls "$DST"/usr/bin/unzip >/dev/null
 df -h "$DST" | tail -1
 

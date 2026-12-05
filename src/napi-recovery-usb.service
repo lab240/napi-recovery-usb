@@ -1,11 +1,11 @@
 [Unit]
-Description=Restore Napi Linux on the SD NAND from this USB stick (booted by the Ethernet loopback plug)
+Description=Restore Napi Linux (SD NAND or SD card) from this USB stick (booted by the Ethernet loopback plug)
 After=local-fs.target systemd-udev-settle.service
 Wants=systemd-udev-settle.service
 
 [Service]
 Type=oneshot
-ExecStart=/usr/local/sbin/napi-recovery-nand
+ExecStart=/usr/local/sbin/napi-recovery-usb
 RemainAfterExit=yes
 TimeoutStartSec=infinity
 
